@@ -1,0 +1,57 @@
+name: CI/CD DoctorApp
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+
+    - name: Install Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+
+    - name: Install Backend Dependencies
+      working-directory: ./BE
+      run: npm install
+
+    - name: Build Backend
+      working-directory: ./BE
+      run: npm run build
+
+    - name: Install Frontend Dependencies
+      working-directory: ./FE
+      run: npm install
+
+    - name: Build Frontend
+      working-directory: ./FE
+      run: npm run build
+
+    - name: Upload to VPS
+      uses: appleboy/scp-action@v0.1.3
+      with:
+        host: ${{ secrets.VPS_IP }}
+        username: ${{ secrets.VPS_USER }}
+        key: ${{ secrets.SSH_PRIVATE_KEY }}
+        source: "."
+        target: "/home/clouldplaydoctor/htdocs/clouldplaydoctor.online/DoctorApp"
+
+    - name: Restart PM2 on VPS
+      uses: appleboy/ssh-action@master
+      with:
+        host: ${{ secrets.VPS_IP }}
+        username: ${{ secrets.VPS_USER }}
+        key: ${{ secrets.SSH_PRIVATE_KEY }}
+        script: |
+          cd /home/clouldplaydoctor/htdocs/clouldplaydoctor.online/DoctorApp/BE
+          npm install
+          pm2 restart doctoroncall-backend || pm2 start dist/index.js --name doctoroncall-backend
+
+          cd /home/clouldplaydoctor/htdocs/clouldplaydoctor.online/DoctorApp/FE
+          pm2 restart react-frontend || pm2 serve build 3000 --name react-frontend
